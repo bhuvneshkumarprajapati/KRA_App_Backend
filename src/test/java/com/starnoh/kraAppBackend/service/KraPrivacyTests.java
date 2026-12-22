@@ -1,5 +1,9 @@
 package com.starnoh.kraAppBackend.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.starnoh.kraAppBackend.config.KraConfig;
 import com.starnoh.kraAppBackend.controller.FileNillReturnController;
 import com.starnoh.kraAppBackend.dto.FileReturnsDto;
@@ -8,10 +12,14 @@ import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
@@ -33,6 +41,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(OutputCaptureExtension.class)
+@Isolated("Temporarily enables RestTemplate debug logging")
 class KraPrivacyTests {
     private static final String KEY = "synthetic-consumer-key";
     private static final String SECRET = "synthetic-consumer-secret";
@@ -46,6 +55,24 @@ class KraPrivacyTests {
 
     private final RestTemplate http = new RestTemplate();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
+    private final Logger logger = (Logger) LoggerFactory.getLogger(RestTemplate.class);
+    private final ListAppender<ILoggingEvent> events = new ListAppender<>();
+    private Level previousLevel;
+
+    @BeforeEach
+    void captureHttpDebugLogs() {
+        previousLevel = logger.getLevel();
+        events.start();
+        logger.addAppender(events);
+        logger.setLevel(Level.DEBUG);
+    }
+
+    @AfterEach
+    void restoreHttpLogger() {
+        logger.setLevel(previousLevel);
+        logger.detachAppender(events);
+        events.stop();
+    }
 
     @Test
     void sendsCredentialsAndPinOnlyToTheirIntendedEndpoints(CapturedOutput output) {
@@ -58,6 +85,7 @@ class KraPrivacyTests {
 
         assertThat(service(200, TOKEN_JSON).fileReturns(request())).isEqualTo("receipt");
         server.verify();
+        assertFilingLogRedacted();
         assertRedacted(output.getAll());
     }
 
@@ -91,8 +119,15 @@ class KraPrivacyTests {
                 .andExpect(status().isBadGateway())
                 .andReturn().getResponse();
         assertRedacted(response.getContentAsString() + response.getErrorMessage());
+        assertFilingLogRedacted();
         assertRedacted(output.getAll());
         server.verify();
+    }
+
+    private void assertFilingLogRedacted() {
+        var messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        assertThat(messages).anyMatch(message -> message.contains("NilReturn[redacted]"));
+        messages.forEach(this::assertRedacted);
     }
 
     private void assertSafeFailure(FileNillReturnsService service, CapturedOutput output) {
