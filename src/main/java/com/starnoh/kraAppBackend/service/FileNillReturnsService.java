@@ -13,6 +13,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Year;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -33,6 +35,16 @@ public class FileNillReturnsService {
     }
 
     public String fileReturns(FileReturnsDto request) {
+        String taxPayerPIN = request.getTaxPayerPIN();
+        String year = request.getYear();
+        if (taxPayerPIN == null || taxPayerPIN.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A taxpayer PIN is required");
+        }
+        if (year == null || !year.matches("[1-9][0-9]{3}")
+                || Integer.parseInt(year) > Year.now(ZoneId.of("Africa/Nairobi")).getValue()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Provide a four-digit filing year that is not in the future");
+        }
 
         try {
             String accessToken = kraAuthService.getAccessToken();
@@ -71,10 +83,8 @@ public class FileNillReturnsService {
             * */
 
 
-            String taxPayerPIN = request.getTaxPayerPIN();
             String obligationCode = "1";
             String month = "12";
-            String year = "2000";
 
             Map<String, String> body = new HashMap<>();
             body.put("TaxpayerPIN" , taxPayerPIN);
