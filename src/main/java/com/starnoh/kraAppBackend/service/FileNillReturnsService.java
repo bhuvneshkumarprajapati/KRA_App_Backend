@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -27,7 +28,14 @@ public class FileNillReturnsService {
 
     @Autowired
     public FileNillReturnsService(KraAuthService kraAuthService) {
-        this(kraAuthService, new RestTemplate());
+        this(kraAuthService, filingClient());
+    }
+
+    private static RestTemplate filingClient() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10_000);
+        factory.setReadTimeout(30_000);
+        return new RestTemplate(factory);
     }
 
     FileNillReturnsService(KraAuthService kraAuthService, RestTemplate restTemplate) {
