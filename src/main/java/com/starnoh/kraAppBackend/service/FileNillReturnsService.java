@@ -1,14 +1,18 @@
 package com.starnoh.kraAppBackend.service;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.starnoh.kraAppBackend.dto.FileReturnsDto;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Year;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -16,31 +20,27 @@ import java.util.Map;
 public class FileNillReturnsService {
 
     private final KraAuthService kraAuthService;
+    private final RestTemplate restTemplate;
 
+    @Autowired
     public FileNillReturnsService(KraAuthService kraAuthService) {
+        this(kraAuthService, new RestTemplate());
+    }
+
+    FileNillReturnsService(KraAuthService kraAuthService, RestTemplate restTemplate) {
         this.kraAuthService = kraAuthService;
+        this.restTemplate = restTemplate;
     }
 
     public String fileReturns(FileReturnsDto request) {
 
-        RestTemplate restTemplate = new RestTemplate();
-
         try {
             String accessToken = kraAuthService.getAccessToken();
-
-            if(accessToken == null || accessToken.isEmpty()){
-                throw new RuntimeException("Access Token is not provided");
-            }
-
-            System.out.println("Here is the access token " + accessToken);
 
             String url = "https://sbx.kra.go.ke/dtd/return/v1/nil";
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(accessToken);
             headers.setContentType(MediaType.APPLICATION_JSON);
-
-            Map<String , Map<String , Object> > mainBody = new HashMap<>();
-            Map<String , Object> body = new HashMap<>();
 
             /*
 
@@ -76,35 +76,29 @@ public class FileNillReturnsService {
             String month = "12";
             String year = "2000";
 
+            Map<String, String> body = new HashMap<>();
             body.put("TaxpayerPIN" , taxPayerPIN);
             body.put("ObligationCode" , obligationCode);
             body.put("Month" , month);
             body.put("Year" , year);
 
-            mainBody.put("TAXPAYERDETAILS" , body);
-
-            System.out.println("Request payload: " + mainBody);
-
-            HttpEntity<Map<String, Map<String , Object>>> entity =
-                    new HttpEntity<>(mainBody, headers);
-
-            ResponseEntity<String> response =
-                    restTemplate.postForEntity(url, entity, String.class);
-
-            if(!response.getStatusCode().is2xxSuccessful()){
-                throw new RuntimeException("KRA request failed: " + response.getStatusCode());
+            HttpEntity<NilReturn> entity = new HttpEntity<>(new NilReturn(body), headers);
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new RestClientException("KRA rejected the request");
             }
-
             return response.getBody();
-
-
+        } catch (RestClientException | IllegalStateException e) {
+            // KRA errors may echo the PIN or credentials. Do not propagate the raw exception.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "KRA request failed");
         }
+    }
 
-        catch (Exception e) {
-            System.out.println("An error occurred");
-            e.printStackTrace();
-            return "Failed to initiate payment: " + e.getMessage();
+    private record NilReturn(@JsonProperty("TAXPAYERDETAILS") Map<String, String> details) {
+        // RestTemplate includes the body in DEBUG logs via toString().
+        @Override
+        public String toString() {
+            return "NilReturn[redacted]";
         }
-
     }
 }
