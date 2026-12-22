@@ -72,6 +72,19 @@ Authorization: Bearer <access_token>
 
 ---
 
+## Filing an annual NIL return
+
+Send a JSON body to `POST /api/v1/nil-returns` with the taxpayer PIN and the year selected by the caller.
+
+```json
+{
+  "taxPayerPIN": "<taxpayer-pin>",
+  "year": "2025"
+}
+```
+
+Clients that previously sent only a PIN must now include `year`. The service has no default filing year. It returns HTTP 400 before contacting KRA for a missing or blank PIN, a missing or malformed four-digit year, or a year later than the current year in Nairobi. The example year is illustrative. KRA determines whether the selected period is eligible.
+
 ## ⚙️ Configuration
 
 Add your credentials in:

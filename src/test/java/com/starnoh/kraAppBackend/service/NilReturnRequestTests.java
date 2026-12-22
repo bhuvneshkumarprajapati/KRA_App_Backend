@@ -1,0 +1,80 @@
+package com.starnoh.kraAppBackend.service;
+
+import com.starnoh.kraAppBackend.config.KraConfig;
+import com.starnoh.kraAppBackend.controller.FileNillReturnController;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.client.RestTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class NilReturnRequestTests {
+    private static final String ENDPOINT = "/api/v1/nil-returns";
+    private MockMvc mvc;
+    private MockRestServiceServer server;
+    private int authCalls;
+
+    @BeforeEach
+    void setUp() {
+        RestTemplate http = new RestTemplate();
+        server = MockRestServiceServer.bindTo(http).build();
+        KraAuthService auth = new KraAuthService(new KraConfig()) {
+            @Override
+            public String getAccessToken() {
+                authCalls++;
+                return "synthetic-token";
+            }
+        };
+        var controller = new FileNillReturnController(new FileNillReturnsService(auth, http));
+        mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2023", "2025"})
+    void forwardsTheSelectedYearWithoutChangingTheAnnualReturn(String year) throws Exception {
+        server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
+                .andExpect(content().json("""
+                        {"TAXPAYERDETAILS":{"TaxpayerPIN":"test-pin","ObligationCode":"1","Month":"12","Year":"%s"}}
+                        """.formatted(year), JsonCompareMode.STRICT))
+                .andRespond(withSuccess("receipt", MediaType.TEXT_PLAIN));
+
+        mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taxPayerPIN":"test-pin","year":"%s"}
+                                """.formatted(year)))
+                .andExpect(status().isOk());
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"taxPayerPIN\":\"test-pin\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":null}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"25\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"20XX\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"0000\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"9999\"}",
+            "{\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"   \",\"year\":\"2025\"}"
+    })
+    void rejectsInvalidRequestsBeforeAuthentication(String body) throws Exception {
+        var response = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+        assertThat(response.getContentAsString() + response.getErrorMessage()).doesNotContain("test-pin");
+        assertThat(authCalls).isZero();
+        server.verify();
+    }
+}

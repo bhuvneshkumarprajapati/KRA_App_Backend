@@ -79,7 +79,7 @@ class KraPrivacyTests {
         server.expect(requestTo(URL))
                 .andExpect(header("Authorization", "Bearer " + TOKEN))
                 .andExpect(content().json("""
-                        {"TAXPAYERDETAILS":{"TaxpayerPIN":"%s","ObligationCode":"1","Month":"12","Year":"2000"}}
+                        {"TAXPAYERDETAILS":{"TaxpayerPIN":"%s","ObligationCode":"1","Month":"12","Year":"2025"}}
                         """.formatted(PIN), JsonCompareMode.STRICT))
                 .andRespond(withSuccess("receipt", MediaType.TEXT_PLAIN));
 
@@ -115,7 +115,7 @@ class KraPrivacyTests {
         var controller = new FileNillReturnController(service(200, TOKEN_JSON));
         var response = MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(post("/api/v1/nil-returns").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"taxPayerPIN\":\"" + PIN + "\"}"))
+                        .content("{\"taxPayerPIN\":\"" + PIN + "\",\"year\":\"2025\"}"))
                 .andExpect(status().isBadGateway())
                 .andReturn().getResponse();
         assertRedacted(response.getContentAsString() + response.getErrorMessage());
@@ -146,6 +146,7 @@ class KraPrivacyTests {
     private FileReturnsDto request() {
         FileReturnsDto request = new FileReturnsDto();
         request.setTaxPayerPIN(PIN);
+        request.setYear("2025");
         return request;
     }
 
