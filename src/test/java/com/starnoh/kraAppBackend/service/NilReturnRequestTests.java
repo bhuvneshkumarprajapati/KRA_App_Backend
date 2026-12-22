@@ -84,7 +84,11 @@ class NilReturnRequestTests {
             "{\"taxPayerPIN\":\"test-pin\",\"year\":\"0000\"}",
             "{\"taxPayerPIN\":\"test-pin\",\"year\":\"9999\"}",
             "{\"year\":\"2025\"}",
-            "{\"taxPayerPIN\":\"   \",\"year\":\"2025\"}"
+            "{\"taxPayerPIN\":\"   \",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"\\u00a0\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"\\u200b\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"test-pin\\n\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"test-pin\\u0000\",\"year\":\"2025\"}"
     })
     void rejectsInvalidRequestsBeforeAuthentication(String body) throws Exception {
         var response = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body))
