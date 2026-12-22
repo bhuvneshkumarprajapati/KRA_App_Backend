@@ -82,7 +82,17 @@ public class KraAuthService {
                     || token.chars().anyMatch(c -> c < 33 || c > 126)) {
                 throw new IllegalStateException("Invalid KRA access token");
             }
-            long expiresIn = json.getLong("expires_in");
+            // JSONObject.getLong can silently truncate fractional lifetimes.
+            String lifetime = json.get("expires_in").toString();
+            if (!lifetime.matches("[0-9]+")) {
+                throw new IllegalStateException("Invalid KRA token lifetime");
+            }
+            long expiresIn;
+            try {
+                expiresIn = Long.parseLong(lifetime);
+            } catch (NumberFormatException ex) {
+                throw new IllegalStateException("Invalid KRA token lifetime");
+            }
             if (expiresIn <= 0) {
                 throw new IllegalStateException("Invalid KRA token lifetime");
             }
