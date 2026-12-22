@@ -97,7 +97,12 @@ public class FileNillReturnsService {
             if (!response.getStatusCode().is2xxSuccessful()) {
                 throw new RestClientException("KRA rejected the request");
             }
-            return response.getBody();
+            String confirmation = response.getBody();
+            if (confirmation == null || confirmation.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "No confirmation from KRA; check filing status before resubmitting");
+            }
+            return confirmation;
         } catch (RestClientException | IllegalStateException e) {
             // KRA errors may echo the PIN or credentials. Do not propagate the raw exception.
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "KRA request failed");

@@ -58,6 +58,23 @@ class NilReturnRequestTests {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\n\t"})
+    void doesNotReportSuccessWithoutAConfirmation(String body) throws Exception {
+        server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
+                .andRespond(withSuccess(body, MediaType.TEXT_PLAIN));
+
+        var response = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taxPayerPIN":"test-pin","year":"2025"}
+                                """))
+                .andExpect(status().isBadGateway())
+                .andReturn().getResponse();
+        assertThat(response.getErrorMessage()).contains("check filing status").doesNotContain("test-pin");
+        assertThat(authCalls).isEqualTo(1);
+        server.verify();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
             "{\"taxPayerPIN\":\"test-pin\"}",
             "{\"taxPayerPIN\":\"test-pin\",\"year\":null}",
