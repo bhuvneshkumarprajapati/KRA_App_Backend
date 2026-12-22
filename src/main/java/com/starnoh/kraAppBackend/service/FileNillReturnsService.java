@@ -38,7 +38,11 @@ public class FileNillReturnsService {
     public String fileReturns(FileReturnsDto request) {
         String taxPayerPIN = request.getTaxPayerPIN();
         String year = request.getYear();
-        if (taxPayerPIN == null || taxPayerPIN.isBlank()) {
+        if (taxPayerPIN == null
+                || taxPayerPIN.codePoints().anyMatch(c -> Character.isISOControl(c)
+                        || Character.getType(c) == Character.FORMAT)
+                || taxPayerPIN.codePoints().allMatch(c -> Character.isSpaceChar(c)
+                        || Character.isWhitespace(c))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A taxpayer PIN is required");
         }
         if (year == null || !year.matches("[1-9][0-9]{3}")
