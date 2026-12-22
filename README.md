@@ -87,10 +87,19 @@ Clients that previously sent only a PIN must now include `year`. The service has
 
 ## ⚙️ Configuration
 
-Add your credentials in:
+Set `CONSUMER_KEY` and `CONSUMER_SECRET` in the server environment.
+Keep their values out of source control. Without both values the application
+can start, but filing requests fail before any authentication call.
 
-```properties
-# application.properties
+## Running tests
 
-kra.consumer.key=YOUR_CONSUMER_KEY
-kra.consumer.secret=YOUR_CONSUMER_SECRET
+Use Java 21 and run `./mvnw test` (Windows: `mvnw.cmd test`). The test
+profile supplies dummy credentials and the HTTP tests simulate KRA responses.
+No live account is required.
+
+## Handling uncertain results
+
+A missing or blank confirmation produces HTTP 502. A connection or read error
+can also leave the filing outcome unknown. Check the filing status before
+resubmitting. The service does not automatically replay the filing after
+a rejected token.
