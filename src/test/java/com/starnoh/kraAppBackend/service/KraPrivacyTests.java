@@ -161,6 +161,29 @@ class KraPrivacyTests {
         server.verify();
     }
 
+    @Test
+    void missingEnvironmentCredentialsStopBeforeAnyHttpCall() throws Exception {
+        var defaults = new java.util.Properties();
+        try (var input = getClass().getResourceAsStream("/application.properties")) {
+            defaults.load(input);
+        }
+        var sources = new org.springframework.core.env.MutablePropertySources();
+        var environment = new org.springframework.core.env.PropertySourcesPropertyResolver(sources);
+        var config = new KraConfig() {
+            @Override public String getConsumerKey() {
+                return environment.resolveRequiredPlaceholders(defaults.getProperty("kra.consumer.key"));
+            }
+            @Override public String getConsumerSecret() {
+                return environment.resolveRequiredPlaceholders(defaults.getProperty("kra.consumer.secret"));
+            }
+        };
+        var auth = new KraAuthService(config, request -> {
+            throw new AssertionError("Authentication attempted without configured credentials");
+        });
+        var error = catchThrowableOfType(IllegalStateException.class, auth::getAccessToken);
+        assertThat(error).hasMessage("KRA credentials not configured");
+    }
+
     private void assertFilingLogRedacted() {
         var messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
         assertThat(messages).anyMatch(message -> message.contains("NilReturn[redacted]"));
