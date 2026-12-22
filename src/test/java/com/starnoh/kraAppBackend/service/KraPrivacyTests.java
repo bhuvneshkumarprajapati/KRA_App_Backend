@@ -101,6 +101,9 @@ class KraPrivacyTests {
             "private-upstream-detail",
             "{\"access_token\":\"%s\"}",
             "{\"access_token\":\"%s\",\"expires_in\":0}",
+            "{\"access_token\":\"%s\",\"expires_in\":10.5}",
+            "{\"access_token\":\"%s\",\"expires_in\":\"1.5\"}",
+            "{\"access_token\":\"%s\",\"expires_in\":true}",
             "{\"access_token\":\"%s\",\"expires_in\":9223372036854775807}",
             "{\"access_token\":\"%s\\n\",\"expires_in\":3600}"
     })
@@ -136,6 +139,14 @@ class KraPrivacyTests {
         assertThat(tokenRequests).isOne();
         assertThat(filing.fileReturns(request())).isEqualTo("receipt");
         assertThat(tokenRequests).isEqualTo(2);
+        server.verify();
+    }
+
+    @Test
+    void acceptsWholeSecondsEncodedAsADecimalString() {
+        server.expect(requestTo(URL)).andRespond(withSuccess("receipt", MediaType.TEXT_PLAIN));
+        var filing = service(200, TOKEN_JSON.replace("3600", "\"3600\""));
+        assertThat(filing.fileReturns(request())).isEqualTo("receipt");
         server.verify();
     }
 
