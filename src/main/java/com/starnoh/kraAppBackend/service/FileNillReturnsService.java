@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -93,7 +94,15 @@ public class FileNillReturnsService {
             body.put("Year" , year);
 
             HttpEntity<NilReturn> entity = new HttpEntity<>(new NilReturn(body), headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            ResponseEntity<String> response;
+            try {
+                response = restTemplate.postForEntity(url, entity, String.class);
+            } catch (HttpClientErrorException ex) {
+                if (ex.getStatusCode().value() == 401) {
+                    kraAuthService.invalidateIfCurrent(accessToken);
+                }
+                throw ex;
+            }
             if (!response.getStatusCode().is2xxSuccessful()) {
                 throw new RestClientException("KRA rejected the request");
             }

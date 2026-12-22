@@ -46,6 +46,14 @@ public class KraAuthService {
         return accessToken;
     }
 
+    // A delayed 401 must not clear a newer token from a concurrent refresh.
+    synchronized void invalidateIfCurrent(String rejectedToken) {
+        if (rejectedToken.equals(accessToken)) {
+            accessToken = null;
+            expiryTime = null;
+        }
+    }
+
     private void generateNewToken() throws IOException, JSONException {
         String consumerKey = kraConfig.getConsumerKey();
         String consumerSecret = kraConfig.getConsumerSecret();
@@ -80,7 +88,8 @@ public class KraAuthService {
             }
 
             // Publish the token only after the whole response has been validated.
-            expiryTime = Instant.now().plusSeconds(expiresIn - 60);
+            long refreshMargin = Math.min(60L, expiresIn / 10);
+            expiryTime = Instant.now().plusSeconds(expiresIn - refreshMargin);
             accessToken = token;
         }
     }

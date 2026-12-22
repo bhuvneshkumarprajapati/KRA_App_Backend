@@ -53,6 +53,7 @@ class KraPrivacyTests {
             """.formatted(TOKEN);
     private static final String URL = "https://sbx.kra.go.ke/dtd/return/v1/nil";
 
+    private int tokenRequests;
     private final RestTemplate http = new RestTemplate();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(http).build();
     private final Logger logger = (Logger) LoggerFactory.getLogger(RestTemplate.class);
@@ -124,6 +125,31 @@ class KraPrivacyTests {
         server.verify();
     }
 
+    @Test
+    void refreshesOnlyOnTheNextRequestAfterUnauthorized(CapturedOutput output) {
+        server.expect(requestTo(URL)).andRespond(
+                org.springframework.test.web.client.response.MockRestResponseCreators
+                        .withStatus(HttpStatus.UNAUTHORIZED));
+        server.expect(requestTo(URL)).andRespond(withSuccess("receipt", MediaType.TEXT_PLAIN));
+        var filing = service(200, TOKEN_JSON);
+        assertSafeFailure(filing, output);
+        assertThat(tokenRequests).isOne();
+        assertThat(filing.fileReturns(request())).isEqualTo("receipt");
+        assertThat(tokenRequests).isEqualTo(2);
+        server.verify();
+    }
+
+    @Test
+    void reusesShortLivedTokensWhileTheyAreFresh() {
+        server.expect(requestTo(URL)).andRespond(withSuccess("first", MediaType.TEXT_PLAIN));
+        server.expect(requestTo(URL)).andRespond(withSuccess("second", MediaType.TEXT_PLAIN));
+        var filing = service(200, TOKEN_JSON.replace("3600", "30"));
+        assertThat(filing.fileReturns(request())).isEqualTo("first");
+        assertThat(filing.fileReturns(request())).isEqualTo("second");
+        assertThat(tokenRequests).isOne();
+        server.verify();
+    }
+
     private void assertFilingLogRedacted() {
         var messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
         assertThat(messages).anyMatch(message -> message.contains("NilReturn[redacted]"));
@@ -156,6 +182,7 @@ class KraPrivacyTests {
             @Override public String getConsumerSecret() { return SECRET; }
         };
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            tokenRequests++;
             assertThat(chain.request().url().encodedPath()).isEqualTo("/v1/token/generate");
             assertThat(chain.request().header("Authorization")).isEqualTo(AUTH);
             return new Response.Builder()
