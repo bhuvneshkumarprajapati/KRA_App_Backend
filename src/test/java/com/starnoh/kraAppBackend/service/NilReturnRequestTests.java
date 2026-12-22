@@ -3,6 +3,11 @@ package com.starnoh.kraAppBackend.service;
 import com.starnoh.kraAppBackend.config.KraConfig;
 import com.starnoh.kraAppBackend.controller.FileNillReturnController;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.net.HttpURLConnection;
+import java.net.URI;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
@@ -24,6 +29,18 @@ class NilReturnRequestTests {
     private MockMvc mvc;
     private MockRestServiceServer server;
     private int authCalls;
+
+    @Test
+    void defaultFilingClientBoundsConnectionAndReadWaits() throws Exception {
+        var service = new FileNillReturnsService(new KraAuthService(new KraConfig()));
+        RestTemplate template = (RestTemplate) ReflectionTestUtils.getField(service, "restTemplate");
+        // Prepare the connection without connecting or sending any data.
+        var connection = (HttpURLConnection) URI.create("http://localhost/").toURL().openConnection();
+        ReflectionTestUtils.invokeMethod(template.getRequestFactory(), "prepareConnection",
+                connection, "POST");
+        assertThat(connection.getConnectTimeout()).isEqualTo(10_000);
+        assertThat(connection.getReadTimeout()).isEqualTo(30_000);
+    }
 
     @BeforeEach
     void setUp() {
