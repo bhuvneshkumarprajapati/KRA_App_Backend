@@ -7,6 +7,8 @@ import ch.qos.logback.core.read.ListAppender;
 import com.starnoh.kraAppBackend.config.KraConfig;
 import com.starnoh.kraAppBackend.controller.FileNillReturnController;
 import com.starnoh.kraAppBackend.dto.FileReturnsDto;
+import java.time.Clock;
+import java.time.Instant;
 import okhttp3.Credentials;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -184,6 +186,22 @@ class KraPrivacyTests {
         assertThat(error).hasMessage("KRA credentials not configured");
     }
 
+    @Test
+    void expiredOnArrivalTokenIsNeitherSentNorCached(CapturedOutput output) {
+        var clock = org.mockito.Mockito.mock(Clock.class);
+        Instant start = Instant.parse("2025-01-01T00:00:00Z");
+        org.mockito.Mockito.when(clock.instant()).thenReturn(start, start.plusSeconds(30));
+        var filing = service(200, TOKEN_JSON.replace("3600", "30"), clock);
+
+        assertSafeFailure(filing, output);
+        server.verify();
+        server.reset();
+        server.expect(requestTo(URL)).andRespond(withSuccess("receipt", MediaType.TEXT_PLAIN));
+        assertThat(filing.fileReturns(request())).isEqualTo("receipt");
+        assertThat(tokenRequests).isEqualTo(2);
+        server.verify();
+    }
+
     private void assertFilingLogRedacted() {
         var messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
         assertThat(messages).anyMatch(message -> message.contains("NilReturn[redacted]"));
@@ -211,6 +229,10 @@ class KraPrivacyTests {
     }
 
     private FileNillReturnsService service(int status, String body) {
+        return service(status, body, Clock.systemUTC());
+    }
+
+    private FileNillReturnsService service(int status, String body, Clock clock) {
         KraConfig config = new KraConfig() {
             @Override public String getConsumerKey() { return KEY; }
             @Override public String getConsumerSecret() { return SECRET; }
@@ -227,6 +249,6 @@ class KraPrivacyTests {
                     .body(ResponseBody.create(body, okhttp3.MediaType.get("application/json")))
                     .build();
         }).build();
-        return new FileNillReturnsService(new KraAuthService(config, client), http);
+        return new FileNillReturnsService(new KraAuthService(config, client, clock), http);
     }
 }
