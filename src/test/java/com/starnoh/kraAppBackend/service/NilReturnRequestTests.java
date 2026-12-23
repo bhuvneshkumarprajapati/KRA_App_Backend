@@ -122,6 +122,10 @@ class NilReturnRequestTests {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "{\"taxPayerPIN\":\"first\",\"taxPayerPIN\":\"test-pin\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":null,\"taxPayerPIN\":\"test-pin\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":\"2023\",\"year\":\"2025\"}",
+            "{\"taxPayerPIN\":\"test-pin\",\"year\":null,\"year\":\"2025\"}",
             "{\"taxPayerPIN\":false,\"year\":\"2025\"}",
             "{\"taxPayerPIN\":12345,\"year\":\"2025\"}",
             "{\"taxPayerPIN\":true,\"year\":\"2025\"}",
