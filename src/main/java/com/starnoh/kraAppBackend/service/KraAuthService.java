@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.Clock;
 import java.util.Base64;
 
 @Service
@@ -21,6 +22,7 @@ public class KraAuthService {
 
     private final KraConfig kraConfig;
     private final Call.Factory client;
+    private final Clock clock;
     private String accessToken;
     private Instant expiryTime;
 
@@ -30,12 +32,17 @@ public class KraAuthService {
     }
 
     KraAuthService(KraConfig kraConfig, Call.Factory client) {
+        this(kraConfig, client, Clock.systemUTC());
+    }
+
+    KraAuthService(KraConfig kraConfig, Call.Factory client, Clock clock) {
+        this.clock = clock;
         this.kraConfig = kraConfig;
         this.client = client;
     }
 
     public synchronized String getAccessToken() {
-        if (accessToken == null || !Instant.now().isBefore(expiryTime)) {
+        if (accessToken == null || !clock.instant().isBefore(expiryTime)) {
             try {
                 generateNewToken();
             } catch (IOException | JSONException | DateTimeException | ArithmeticException e) {
@@ -72,6 +79,8 @@ public class KraAuthService {
                 .get()
                 .build();
 
+        // Account conservatively for the time spent obtaining and reading the token.
+        Instant requestedAt = clock.instant();
         try (Response response = client.newCall(request).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
                 throw new IllegalStateException("KRA authentication failed");
@@ -99,7 +108,11 @@ public class KraAuthService {
 
             // Publish the token only after the whole response has been validated.
             long refreshMargin = Math.min(60L, expiresIn / 10);
-            expiryTime = Instant.now().plusSeconds(expiresIn - refreshMargin);
+            Instant expiresAt = requestedAt.plusSeconds(expiresIn);
+            if (!clock.instant().isBefore(expiresAt)) {
+                throw new IllegalStateException("KRA access token already expired");
+            }
+            expiryTime = expiresAt.minusSeconds(refreshMargin);
             accessToken = token;
         }
     }
