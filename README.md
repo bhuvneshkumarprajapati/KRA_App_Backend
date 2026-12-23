@@ -99,7 +99,13 @@ No live account is required.
 
 ## Handling uncertain results
 
-A missing or blank confirmation produces HTTP 502. A connection or read error
+The PIN must be a JSON string. Supply each PIN and year field only once.
+A nonempty receipt retains the upstream success status. HTTP 202 means the
+submission is still pending. The API marks these responses as non-cacheable.
+
+A missing or blank confirmation produces HTTP 502. This also applies to
+malformed JSON and empty JSON objects, arrays, strings or null when KRA
+declares an application/json response. A connection or read error
 can also leave the filing outcome unknown. Check the filing status before
 resubmitting. The service does not automatically replay the filing after
 a rejected token.
