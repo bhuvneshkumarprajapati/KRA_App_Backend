@@ -52,6 +52,10 @@ public class FileNillReturnsService {
     }
 
     public String fileReturns(FileReturnsDto request) {
+        return fileReturnsResponse(request).getBody();
+    }
+
+    public ResponseEntity<String> fileReturnsResponse(FileReturnsDto request) {
         String taxPayerPIN = request.getTaxPayerPIN();
         String year = request.getYear();
         if (taxPayerPIN == null
@@ -131,7 +135,14 @@ public class FileNillReturnsService {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "No confirmation from KRA; check filing status before resubmitting");
             }
-            return confirmation;
+            // Rebuild the response so upstream cookies and credentials never propagate.
+            MediaType type = response.getHeaders().getContentType();
+            var result = ResponseEntity.status(response.getStatusCode())
+                    .cacheControl(org.springframework.http.CacheControl.noStore());
+            if (type != null && MediaType.APPLICATION_JSON.isCompatibleWith(type)) {
+                result.contentType(MediaType.APPLICATION_JSON);
+            }
+            return result.body(confirmation);
         } catch (RestClientException | IllegalStateException e) {
             // KRA errors may echo the PIN or credentials. Do not propagate the raw exception.
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "KRA request failed");

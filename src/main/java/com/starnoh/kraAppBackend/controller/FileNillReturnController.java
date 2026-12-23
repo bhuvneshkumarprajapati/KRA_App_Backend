@@ -19,11 +19,7 @@ public class FileNillReturnController {
     }
 
     @PostMapping("/nil-returns")
-    public ResponseEntity<?> fileNillReturns(
-            @RequestBody FileReturnsDto request
-            ){
-        return ResponseEntity.ok(
-                fileNillReturnsService.fileReturns(request)
-        );
+    public ResponseEntity<String> fileNillReturns(@RequestBody FileReturnsDto request) {
+        return fileNillReturnsService.fileReturnsResponse(request);
     }
 }
