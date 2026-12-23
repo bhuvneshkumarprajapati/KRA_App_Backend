@@ -15,6 +15,10 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -22,6 +26,10 @@ import java.util.Map;
 
 @Service
 public class FileNillReturnsService {
+
+    private static final JsonMapper RECEIPTS = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     private final KraAuthService kraAuthService;
     private final RestTemplate restTemplate;
@@ -119,7 +127,7 @@ public class FileNillReturnsService {
                 throw new RestClientException("KRA rejected the request");
             }
             String confirmation = response.getBody();
-            if (confirmation == null || confirmation.isBlank()) {
+            if (!hasConfirmation(confirmation, response.getHeaders().getContentType())) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "No confirmation from KRA; check filing status before resubmitting");
             }
@@ -127,6 +135,20 @@ public class FileNillReturnsService {
         } catch (RestClientException | IllegalStateException e) {
             // KRA errors may echo the PIN or credentials. Do not propagate the raw exception.
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "KRA request failed");
+        }
+    }
+
+    private static boolean hasConfirmation(String body, MediaType type) {
+        if (body == null || body.isBlank()) return false;
+        if (type == null || !MediaType.APPLICATION_JSON.isCompatibleWith(type)) return true;
+        try {
+            var value = RECEIPTS.readTree(body);
+            if (value == null || value.isNull() || value.isMissingNode()) return false;
+            if (value.isString()) return !value.asString().isBlank();
+            return !value.isContainer() || !value.isEmpty();
+        } catch (JacksonException ignored) {
+            // Keep the raw response out of logs and exception messages.
+            return false;
         }
     }
 
