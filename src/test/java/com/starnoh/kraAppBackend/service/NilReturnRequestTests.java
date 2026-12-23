@@ -90,6 +90,24 @@ class NilReturnRequestTests {
     }
 
     @Test
+    void pendingFilingKeepsAcceptedStatusWithoutForwardingUpstreamHeaders() throws Exception {
+        server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+                        .withStatus(org.springframework.http.HttpStatus.ACCEPTED)
+                        .header("Set-Cookie", "upstream=synthetic")
+                        .body("pending").contentType(MediaType.TEXT_PLAIN));
+        var result = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taxPayerPIN":"test-pin","year":"2025"}
+                                """))
+                .andExpect(status().isAccepted()).andReturn().getResponse();
+        assertThat(result.getContentAsString()).isEqualTo("pending");
+        assertThat(result.getHeader("Set-Cookie")).isNull();
+        assertThat(result.getHeader("Cache-Control")).contains("no-store");
+        server.verify();
+    }
+
+    @Test
     void passesThroughANonemptyJsonReceipt() throws Exception {
         String receipt = "{\"receipt\":\"synthetic\"}";
         server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
@@ -100,6 +118,8 @@ class NilReturnRequestTests {
                                 """))
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(result.getContentAsString()).isEqualTo(receipt);
+        assertThat(result.getContentType()).startsWith("application/json");
+        assertThat(result.getHeader("Cache-Control")).contains("no-store");
         server.verify();
     }
 
