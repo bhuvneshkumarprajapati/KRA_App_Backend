@@ -75,6 +75,35 @@ class NilReturnRequestTests {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"null", "\"\"", "\"  \"", "{", "{} null", "[]", "{}"})
+    void rejectsMissingOrMalformedJsonReceipts(String body) throws Exception {
+        server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        var result = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taxPayerPIN":"test-pin","year":"2025"}
+                                """))
+                .andExpect(status().isBadGateway()).andReturn().getResponse();
+        assertThat(result.getErrorMessage()).contains("check filing status");
+        assertThat(authCalls).isOne();
+        server.verify();
+    }
+
+    @Test
+    void passesThroughANonemptyJsonReceipt() throws Exception {
+        String receipt = "{\"receipt\":\"synthetic\"}";
+        server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
+                .andRespond(withSuccess(receipt, MediaType.APPLICATION_JSON));
+        var result = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taxPayerPIN":"test-pin","year":"2025"}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(result.getContentAsString()).isEqualTo(receipt);
+        server.verify();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "   ", "\n\t"})
     void doesNotReportSuccessWithoutAConfirmation(String body) throws Exception {
         server.expect(requestTo("https://sbx.kra.go.ke/dtd/return/v1/nil"))
