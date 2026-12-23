@@ -101,6 +101,10 @@ class KraPrivacyTests {
     @ParameterizedTest
     @ValueSource(strings = {
             "private-upstream-detail",
+            "{\"access_token\":\"%s\",\"expires_in\":3600} {}",
+            "{\"access_token\":\"%s\",\"expires_in\":3600} trailing",
+            "{'access_token':'%s','expires_in':3600}",
+            "{\"access_token\":\"%s\",\"expires_in\":3600,\"expires_in\":120}",
             "{\"access_token\":\"%s\"}",
             "{\"access_token\":\"%s\",\"expires_in\":0}",
             "{\"access_token\":\"%s\",\"expires_in\":10.5}",

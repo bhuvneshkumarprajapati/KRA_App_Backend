@@ -67,7 +67,7 @@ Authorization: Bearer <access_token>
 - Spring Boot
 - Spring Web (RestTemplate)
 - OkHttp (for authentication requests)
-- JSON (org.json)
+- JSON (Jackson)
 - Maven
 
 ---

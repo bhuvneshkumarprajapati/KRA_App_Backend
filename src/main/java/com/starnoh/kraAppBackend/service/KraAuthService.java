@@ -5,8 +5,9 @@ import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import org.json.JSONException;
-import org.json.JSONObject;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +20,11 @@ import java.util.Base64;
 
 @Service
 public class KraAuthService {
+
+    private static final JsonMapper TOKEN_JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+            .build();
 
     private final KraConfig kraConfig;
     private final Call.Factory client;
@@ -45,7 +51,7 @@ public class KraAuthService {
         if (accessToken == null || !clock.instant().isBefore(expiryTime)) {
             try {
                 generateNewToken();
-            } catch (IOException | JSONException | DateTimeException | ArithmeticException e) {
+            } catch (IOException | JacksonException | DateTimeException | ArithmeticException e) {
                 // Parsing errors can include the original token response.
                 throw new IllegalStateException("KRA authentication failed");
             }
@@ -61,7 +67,7 @@ public class KraAuthService {
         }
     }
 
-    private void generateNewToken() throws IOException, JSONException {
+    private void generateNewToken() throws IOException {
         String consumerKey = kraConfig.getConsumerKey();
         String consumerSecret = kraConfig.getConsumerSecret();
 
@@ -86,13 +92,19 @@ public class KraAuthService {
                 throw new IllegalStateException("KRA authentication failed");
             }
 
-            JSONObject json = new JSONObject(response.body().string());
-            if (!(json.get("access_token") instanceof String token) || token.isEmpty()
-                    || token.chars().anyMatch(c -> c < 33 || c > 126)) {
+            var json = TOKEN_JSON.readTree(response.body().string());
+            if (json == null || !json.isObject() || !json.path("access_token").isString()) {
+                throw new IllegalStateException("Invalid KRA token response");
+            }
+            String token = json.get("access_token").asString();
+            if (token.isEmpty() || token.chars().anyMatch(c -> c < 33 || c > 126)) {
                 throw new IllegalStateException("Invalid KRA access token");
             }
-            // JSONObject.getLong can silently truncate fractional lifetimes.
-            String lifetime = json.get("expires_in").toString();
+            var seconds = json.path("expires_in");
+            if (!seconds.isIntegralNumber() && !seconds.isString()) {
+                throw new IllegalStateException("Invalid KRA token lifetime");
+            }
+            String lifetime = seconds.asString();
             if (!lifetime.matches("[0-9]+")) {
                 throw new IllegalStateException("Invalid KRA token lifetime");
             }
