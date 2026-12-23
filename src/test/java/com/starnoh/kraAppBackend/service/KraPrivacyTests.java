@@ -206,6 +206,14 @@ class KraPrivacyTests {
         server.verify();
     }
 
+    @Test
+    void authenticationHasAnOverallDeadlineEvenWithContinuousNetworkActivity() {
+        var auth = new KraAuthService(new KraConfig());
+        var client = (OkHttpClient) org.springframework.test.util.ReflectionTestUtils
+                .getField(auth, "client");
+        assertThat(client.callTimeoutMillis()).isEqualTo(30_000);
+    }
+
     private void assertFilingLogRedacted() {
         var messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
         assertThat(messages).anyMatch(message -> message.contains("NilReturn[redacted]"));
