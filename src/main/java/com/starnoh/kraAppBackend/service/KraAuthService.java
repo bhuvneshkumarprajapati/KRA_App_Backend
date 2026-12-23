@@ -34,7 +34,10 @@ public class KraAuthService {
 
     @Autowired
     public KraAuthService(KraConfig kraConfig) {
-        this(kraConfig, new OkHttpClient());
+        // Bound the whole exchange while other requests wait for token refresh.
+        this(kraConfig, new OkHttpClient.Builder()
+                .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .build());
     }
 
     KraAuthService(KraConfig kraConfig, Call.Factory client) {
